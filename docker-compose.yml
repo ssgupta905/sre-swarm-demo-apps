@@ -1,0 +1,75 @@
+services:
+  orders-service:
+    build: ./orders-service
+    container_name: orders-service
+    ports:
+      - "8001:8001"
+    environment:
+      PAYMENTS_URL: http://payments-service:8003
+      NOTIFICATIONS_URL: http://notifications-service:8004
+    depends_on:
+      - payments-service
+      - notifications-service
+    networks: [demo]
+
+  inventory-service:
+    build: ./inventory-service
+    container_name: inventory-service
+    ports:
+      - "8002:8002"
+    networks: [demo]
+
+  payments-service:
+    build: ./payments-service
+    container_name: payments-service
+    ports:
+      - "8003:8003"
+    environment:
+      INVENTORY_URL: http://inventory-service:8002
+    depends_on:
+      - inventory-service
+    networks: [demo]
+
+  notifications-service:
+    build: ./notifications-service
+    container_name: notifications-service
+    ports:
+      - "8004:8004"
+    networks: [demo]
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2h
+      - --storage.tsdb.path=/prometheus
+    depends_on:
+      - orders-service
+      - inventory-service
+      - payments-service
+      - notifications-service
+    networks: [demo]
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks: [demo]
+
+networks:
+  demo:
+    driver: bridge
